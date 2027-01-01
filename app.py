@@ -6,9 +6,9 @@ import pydeck as pdk
 import time
 
 
-# =====================================================
+# ============================================
 # 1. PAGE CONFIGURATION
-# =====================================================
+# ============================================
 
 st.set_page_config(
     page_title="Jind Business Finder",
@@ -18,88 +18,55 @@ st.set_page_config(
 )
 
 
-# =====================================================
-# 2. PROFESSIONAL DASHBOARD DESIGN
-# =====================================================
+# ============================================
+# 2. LIGHT DASHBOARD DESIGN
+# ============================================
 
 st.markdown("""
 <style>
 
-/* Application background */
-
 .stApp {
-    background-color: #F4F7FB;
+    background-color: #F5F7FB;
     color: #172554;
 }
 
-/* Main content */
-
-[data-testid="stMain"] {
-    background-color: #F4F7FB;
-}
-
-/* Sidebar */
-
 [data-testid="stSidebar"] {
     background-color: #FFFFFF;
-    border-right: 1px solid #E2E8F0;
 }
-
-/* Sidebar text */
-
-[data-testid="stSidebar"] p,
-[data-testid="stSidebar"] label,
-[data-testid="stSidebar"] span {
-    color: #334155;
-}
-
-/* Main headings */
 
 h1, h2, h3 {
     color: #172554 !important;
 }
 
-/* Normal text */
-
-.stMarkdown p,
-.stCaption {
-    color: #475569;
-}
-
-/* Dashboard cards */
-
 [data-testid="stMetric"] {
-    background-color: #FFFFFF;
+    background: white;
     border: 1px solid #E2E8F0;
-    border-radius: 12px;
-    padding: 18px;
+    border-radius: 10px;
+    padding: 15px;
 }
 
-/* Metric numbers */
-
-[data-testid="stMetricValue"] {
-    color: #172554;
-}
-
-/* Buttons */
-
-.stButton button,
-.stDownloadButton button {
+.stButton button {
     background-color: #2563EB;
     color: white !important;
     border-radius: 8px;
     border: none;
+    min-height: 42px;
     font-weight: 600;
 }
 
-/* Dataframe */
+.stDownloadButton button {
+    background-color: #16835D;
+    color: white !important;
+}
 
 [data-testid="stDataFrame"] {
     border: 1px solid #E2E8F0;
-    border-radius: 10px;
+    border-radius: 8px;
 }
 
-/* Remove decorative background */
+[data-testid="stHeader"] {
+    background-color: #F5F7FB;
+}
 
 [data-testid="stDecoration"] {
     display: none;
@@ -109,48 +76,36 @@ h1, h2, h3 {
 """, unsafe_allow_html=True)
 
 
-# =====================================================
-# 3. GOOGLE PLACES API CONFIGURATION
-# =====================================================
+# ============================================
+# 3. GOOGLE PLACES API
+# ============================================
 
-API_URL = (
-    "https://places.googleapis.com/v1/places:searchText"
-)
+API_URL = "https://places.googleapis.com/v1/places:searchText"
 
 try:
-
     API_KEY = st.secrets["GOOGLE_MAPS_API_KEY"]
-
 except Exception:
-
     API_KEY = ""
 
-
 HEADERS = {
-
     "Content-Type": "application/json",
-
     "X-Goog-Api-Key": API_KEY,
-
     "X-Goog-FieldMask": (
         "places.id,"
         "places.displayName,"
         "places.formattedAddress,"
         "places.location,"
         "places.nationalPhoneNumber,"
-        "places.websiteUri,"
-        "nextPageToken"
+        "places.websiteUri"
     )
-
 }
 
 
-# =====================================================
+# ============================================
 # 4. BUSINESS CATEGORIES
-# =====================================================
+# ============================================
 
 BUSINESS_CATEGORIES = [
-
     "Restaurants",
     "Hotels",
     "Hospitals",
@@ -166,57 +121,39 @@ BUSINESS_CATEGORIES = [
     "Cafes",
     "Bakeries",
     "Automobile Dealers"
-
 ]
 
 
-# =====================================================
-# 5. FETCH BUSINESS DATA FROM GOOGLE
-# =====================================================
+# ============================================
+# 5. FETCH BUSINESS DATA
+# ============================================
 
-def fetch_businesses(category, max_pages):
+def fetch_businesses(category, pages):
 
     businesses = []
 
-    search_text = (
-        category + " in Jind, Haryana, India"
-    )
+    search_text = category + " in Jind, Haryana, India"
 
-    page_token = None
-
-    for page in range(max_pages):
+    for page in range(pages):
 
         payload = {
-
             "textQuery": search_text,
-
             "pageSize": 20
-
         }
-
-        if page_token:
-
-            payload["pageToken"] = page_token
 
         try:
 
             response = requests.post(
-
                 API_URL,
-
                 headers=HEADERS,
-
                 json=payload,
-
                 timeout=30
-
             )
 
             if response.status_code != 200:
 
                 st.warning(
-                    category + ": " +
-                    response.text[:300]
+                    category + ": " + response.text[:250]
                 )
 
                 break
@@ -229,45 +166,11 @@ def fetch_businesses(category, max_pages):
 
                 name = place.get(
                     "displayName", {}
-                ).get(
-                    "text", "Not Available"
-                )
+                ).get("text", "")
 
-                address = place.get(
-                    "formattedAddress",
-                    "Not Available"
-                )
+                location = place.get("location", {})
 
-                phone = place.get(
-                    "nationalPhoneNumber",
-                    "Not Available"
-                )
-
-                website = place.get(
-                    "websiteUri", ""
-                )
-
-                location = place.get(
-                    "location", {}
-                )
-
-                latitude = location.get(
-                    "latitude"
-                )
-
-                longitude = location.get(
-                    "longitude"
-                )
-
-                # Check website availability
-
-                if website:
-
-                    website_status = "Yes"
-
-                else:
-
-                    website_status = "No"
+                website = place.get("websiteUri", "")
 
                 business = {
 
@@ -275,84 +178,117 @@ def fetch_businesses(category, max_pages):
 
                     "Category": category,
 
-                    "Address": address,
-
-                    "Phone Number": phone,
-
-                    "Website": (
-                        website
-                        if website
-                        else "Not Listed"
+                    "Address": place.get(
+                        "formattedAddress", ""
                     ),
 
-                    "Website Available": website_status,
+                    "Phone Number": place.get(
+                        "nationalPhoneNumber", ""
+                    ),
 
-                    "Latitude": latitude,
+                    "Website": website if website else "Not Listed",
 
-                    "Longitude": longitude,
+                    "Website Available": (
+                        "Yes" if website else "No"
+                    ),
 
-                    "Google Place ID": place.get(
-                        "id", ""
-                    )
+                    "Latitude": location.get("latitude"),
+
+                    "Longitude": location.get("longitude"),
+
+                    "Google Place ID": place.get("id", "")
 
                 }
 
                 businesses.append(business)
 
-            page_token = data.get(
-                "nextPageToken"
-            )
+            # The API returns up to 20 results per request.
+            # This simple version makes one request per category.
 
-            if not page_token:
-
-                break
-
-            time.sleep(2)
+            break
 
         except requests.exceptions.RequestException as error:
 
-            st.error(
-                "Google API connection error: "
-                + str(error)
-            )
+            st.error("API connection error: " + str(error))
 
             break
 
     return businesses
 
 
-# =====================================================
-# 6. CLEAN DATA USING PANDAS
-# =====================================================
+# ============================================
+# 6. CLEAN BUSINESS DATA
+# ============================================
 
-def clean_data(businesses):
-
-    df = pd.DataFrame(businesses)
+def clean_data(df):
 
     if df.empty:
+        return df.copy(), 0
 
-        return df
+    original_count = len(df)
 
-    # Remove duplicate businesses
-
-    df = df.drop_duplicates(
-        subset=["Google Place ID"]
-    )
+    df = df.copy()
 
     # Remove businesses without names
 
-    df = df[
-        df["Business Name"].notna()
-    ]
-
-    df = df[
-        df["Business Name"] != "Not Available"
-    ]
-
-    # Remove unnecessary spaces
-
     df["Business Name"] = (
-        df["Business Name"].str.strip()
+        df["Business Name"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+    )
+
+    df = df[df["Business Name"] != ""]
+
+    # Clean addresses
+
+    df["Address"] = (
+        df["Address"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+    )
+
+    # Clean Place IDs
+
+    df["Google Place ID"] = (
+        df["Google Place ID"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+    )
+
+    # Remove duplicate Place IDs
+
+    with_id = df[df["Google Place ID"] != ""]
+
+    without_id = df[df["Google Place ID"] == ""].copy()
+
+    with_id = with_id.drop_duplicates(
+        subset=["Google Place ID"],
+        keep="first"
+    )
+
+    # For missing IDs, compare business name and address
+
+    without_id["Check"] = (
+        without_id["Business Name"].str.lower()
+        + "|"
+        + without_id["Address"].str.lower()
+    )
+
+    without_id = without_id.drop_duplicates(
+        subset=["Check"],
+        keep="first"
+    )
+
+    without_id = without_id.drop(columns=["Check"])
+
+    # Combine cleaned records
+
+    df = pd.concat(
+        [with_id, without_id],
+        ignore_index=True
     )
 
     # Convert coordinates into numeric values
@@ -367,101 +303,102 @@ def clean_data(businesses):
         errors="coerce"
     )
 
-    return df.reset_index(drop=True)
+    removed = original_count - len(df)
+
+    return df.reset_index(drop=True), removed
 
 
-# =====================================================
+# ============================================
 # 7. SESSION STATE
-# =====================================================
+# ============================================
+
+if "raw_data" not in st.session_state:
+    st.session_state.raw_data = pd.DataFrame()
 
 if "business_data" not in st.session_state:
-
     st.session_state.business_data = pd.DataFrame()
 
+if "is_cleaned" not in st.session_state:
+    st.session_state.is_cleaned = False
 
-# =====================================================
+if "removed_count" not in st.session_state:
+    st.session_state.removed_count = 0
+
+
+# ============================================
 # 8. DASHBOARD HEADER
-# =====================================================
+# ============================================
 
 st.title("Jind Business Finder")
 
 st.caption(
-    "HOME TOWN BUSINESS ANALYTICS"
-    "  |  JIND, HARYANA, INDIA"
+    "HOME TOWN BUSINESS ANALYTICS | JIND, HARYANA, INDIA"
 )
 
 st.divider()
 
 
-# =====================================================
+# ============================================
 # 9. SIDEBAR
-# =====================================================
+# ============================================
 
 st.sidebar.title("Business Finder")
 
-st.sidebar.write(
-    "Search and analyse local businesses."
-)
-
-st.sidebar.divider()
+st.sidebar.write("Search local businesses in Jind.")
 
 selected_categories = st.sidebar.multiselect(
-
     "Select Business Categories",
-
     BUSINESS_CATEGORIES,
-
     default=BUSINESS_CATEGORIES
-
 )
 
-max_pages = st.sidebar.selectbox(
-
-    "Pages per Category",
-
-    [1, 2, 3],
-
-    index=1
-
+pages = st.sidebar.selectbox(
+    "Results per Category",
+    [20],
+    index=0
 )
 
 st.sidebar.caption(
-    "Each page can return up to 20 businesses."
-)
-
-st.sidebar.divider()
-
-fetch_button = st.sidebar.button(
-
-    "Fetch Business Data",
-
-    use_container_width=True
-
-)
-
-st.sidebar.caption(
-    "Data is collected from Google Places API."
+    "Google Places returns up to 20 results per request."
 )
 
 
-# =====================================================
-# 10. FETCH BUTTON ACTION
-# =====================================================
+# ============================================
+# 10. DATA MANAGEMENT BUTTONS
+# ============================================
+
+st.header("Data Management")
+
+col1, col2 = st.columns(2)
+
+with col1:
+
+    fetch_button = st.button(
+        "Fetch Business Data",
+        use_container_width=True
+    )
+
+with col2:
+
+    clean_button = st.button(
+        "Clean Data & Remove Duplicates",
+        use_container_width=True
+    )
+
+
+# ============================================
+# 11. FETCH BUSINESS DATA
+# ============================================
 
 if fetch_button:
 
     if not API_KEY:
 
-        st.error(
-            "Google API key is missing. "
-            "Please configure it in Streamlit Secrets."
-        )
+        st.error("Google API key is missing.")
 
     elif not selected_categories:
 
-        st.warning(
-            "Please select at least one category."
-        )
+        st.warning("Select at least one category.")
 
     else:
 
@@ -471,73 +408,95 @@ if fetch_button:
 
         status = st.empty()
 
-        total_categories = len(
-            selected_categories
-        )
+        for index, category in enumerate(selected_categories):
 
-        for index, category in enumerate(
-            selected_categories
-        ):
+            status.info("Fetching " + category)
 
-            status.info(
-                "Fetching " + category + "..."
-            )
-
-            result = fetch_businesses(
-                category,
-                max_pages
-            )
+            result = fetch_businesses(category, 1)
 
             all_businesses.extend(result)
 
             progress.progress(
-                (index + 1) / total_categories
+                (index + 1) / len(selected_categories)
             )
 
-        df = clean_data(all_businesses)
+            time.sleep(0.2)
 
-        st.session_state.business_data = df
+        raw_df = pd.DataFrame(all_businesses)
+
+        st.session_state.raw_data = raw_df
+
+        st.session_state.business_data = raw_df.copy()
+
+        st.session_state.is_cleaned = False
+
+        st.session_state.removed_count = 0
 
         progress.empty()
 
-        status.success(
-            "Business data collection completed."
-        )
+        status.success("Business data fetched successfully!")
 
         st.rerun()
 
 
-# =====================================================
-# 11. LOAD BUSINESS DATA
-# =====================================================
+# ============================================
+# 12. CLEAN DATA BUTTON
+# ============================================
+
+if clean_button:
+
+    if st.session_state.raw_data.empty:
+
+        st.warning("Fetch business data before cleaning.")
+
+    else:
+
+        cleaned_df, removed = clean_data(
+            st.session_state.raw_data
+        )
+
+        st.session_state.business_data = cleaned_df
+
+        st.session_state.is_cleaned = True
+
+        st.session_state.removed_count = removed
+
+        st.success("Data cleaning completed successfully!")
+
+        st.rerun()
+
+
+# ============================================
+# 13. LOAD DATA
+# ============================================
 
 df = st.session_state.business_data
 
 
-# =====================================================
-# 12. OVERVIEW
-# =====================================================
+# ============================================
+# 14. OVERVIEW
+# ============================================
+
+st.divider()
 
 st.header("Overview")
 
 if df.empty:
 
     st.info(
-        "Welcome to Jind Business Finder. "
-        "Select your business categories from the "
-        "sidebar and click Fetch Business Data."
+        "Welcome! Select business categories from "
+        "the sidebar and click Fetch Business Data."
     )
 
     st.subheader("Project Objective")
 
     st.write(
-        "This project collects business information "
-        "from Jind, Haryana, cleans the data using "
-        "Pandas, analyses website availability and "
-        "identifies potential website-development leads."
+        "Find businesses in Jind, Haryana, analyse "
+        "their website availability and identify "
+        "potential website-development leads."
     )
 
-    st.subheader("Project Technology")
+    st.subheader("Technologies Used")
 
     col1, col2, col3, col4 = st.columns(4)
 
@@ -551,7 +510,15 @@ if df.empty:
 
 else:
 
-    total_businesses = len(df)
+    if st.session_state.is_cleaned:
+
+        st.success("Data Status: Cleaned")
+
+    else:
+
+        st.warning("Data Status: Raw - Cleaning pending")
+
+    total = len(df)
 
     website_yes = len(
         df[df["Website Available"] == "Yes"]
@@ -561,36 +528,38 @@ else:
         df[df["Website Available"] == "No"]
     )
 
-    total_categories = df["Category"].nunique()
-
-    # Display dashboard numbers
+    categories = df["Category"].nunique()
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric(
-        "Total Businesses",
-        total_businesses
-    )
+    col1.metric("Total Businesses", total)
 
-    col2.metric(
-        "Websites Available",
-        website_yes
-    )
+    col2.metric("Websites Available", website_yes)
 
-    col3.metric(
-        "No Website Listed",
-        website_no
-    )
+    col3.metric("No Website Listed", website_no)
 
-    col4.metric(
-        "Categories Covered",
-        total_categories
-    )
+    col4.metric("Categories Covered", categories)
+
+    if st.session_state.is_cleaned:
+
+        st.subheader("Data Cleaning Summary")
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            "Records Removed",
+            st.session_state.removed_count
+        )
+
+        col2.metric(
+            "Remaining Records",
+            len(df)
+        )
 
 
-    # =================================================
-    # 13. BUSINESS INSIGHTS
-    # =================================================
+    # ========================================
+    # 15. BUSINESS INSIGHTS
+    # ========================================
 
     st.divider()
 
@@ -604,12 +573,12 @@ else:
 
         website_chart = pd.DataFrame({
 
-            "Website Status": [
-                "Has Website",
+            "Status": [
+                "Website Available",
                 "No Website Listed"
             ],
 
-            "Number of Businesses": [
+            "Businesses": [
                 website_yes,
                 website_no
             ]
@@ -617,9 +586,7 @@ else:
         })
 
         st.bar_chart(
-            website_chart.set_index(
-                "Website Status"
-            )
+            website_chart.set_index("Status")
         )
 
     with col2:
@@ -638,32 +605,21 @@ else:
         ]
 
         st.bar_chart(
-            category_chart.set_index(
-                "Category"
-            )
+            category_chart.set_index("Category")
         )
 
 
-    # =================================================
-    # 14. REAL GEOGRAPHICAL BUSINESS MAP
-    # =================================================
+    # ========================================
+    # 16. BUSINESS LOCATION MAP
+    # ========================================
 
     st.divider()
 
     st.header("Business Location Map")
 
-    st.write(
-        "Explore the geographical locations of "
-        "businesses in Jind."
-    )
-
-    # Keep only valid geographical coordinates
-
     map_data = df.dropna(
         subset=["Latitude", "Longitude"]
     ).copy()
-
-    # Keep coordinates within valid geographical ranges
 
     map_data = map_data[
         map_data["Latitude"].between(-90, 90)
@@ -673,191 +629,105 @@ else:
 
     if not map_data.empty:
 
-        # Separate businesses into two groups
-
-        no_website = map_data[
+        red_data = map_data[
             map_data["Website Available"] == "No"
-        ].copy()
+        ]
 
-        has_website = map_data[
+        green_data = map_data[
             map_data["Website Available"] == "Yes"
-        ].copy()
-
-        # Centre map on the collected business locations
+        ]
 
         center_lat = map_data["Latitude"].mean()
 
         center_lon = map_data["Longitude"].mean()
 
-        # Create geographical map view
-
-        view_state = pdk.ViewState(
-
+        view = pdk.ViewState(
             latitude=center_lat,
-
             longitude=center_lon,
-
             zoom=12,
-
             pitch=0
-
         )
-
-        # RED MARKERS: No website listed
 
         red_layer = pdk.Layer(
-
             "ScatterplotLayer",
-
-            data=no_website,
-
-            get_position=(
-                "[Longitude, Latitude]"
-            ),
-
+            data=red_data,
+            get_position="[Longitude, Latitude]",
             get_fill_color=[220, 55, 65, 230],
-
             get_radius=100,
-
             radius_min_pixels=7,
-
             radius_max_pixels=15,
-
-            pickable=True,
-
-            auto_highlight=True
-
+            pickable=True
         )
-
-        # GREEN MARKERS: Website available
 
         green_layer = pdk.Layer(
-
             "ScatterplotLayer",
-
-            data=has_website,
-
-            get_position=(
-                "[Longitude, Latitude]"
-            ),
-
+            data=green_data,
+            get_position="[Longitude, Latitude]",
             get_fill_color=[38, 155, 120, 230],
-
             get_radius=100,
-
             radius_min_pixels=7,
-
             radius_max_pixels=15,
-
-            pickable=True,
-
-            auto_highlight=True
-
+            pickable=True
         )
 
-        # Information displayed when hovering over markers
-
         tooltip = {
-
             "html": """
-                <b>{Business Name}</b><br/>
-                Category: {Category}<br/>
-                Website: {Website Available}<br/>
-                Phone: {Phone Number}<br/>
-                Address: {Address}
+            <b>{Business Name}</b><br/>
+            Category: {Category}<br/>
+            Website: {Website Available}<br/>
+            Phone: {Phone Number}<br/>
+            Address: {Address}
             """,
-
             "style": {
-
                 "backgroundColor": "white",
-
                 "color": "#172554",
-
                 "fontSize": "13px"
-
             }
-
         }
 
-        # Create the complete map
-
         business_map = pdk.Deck(
-
-            layers=[
-                red_layer,
-                green_layer
-            ],
-
-            initial_view_state=view_state,
-
+            layers=[red_layer, green_layer],
+            initial_view_state=view,
             map_style=(
                 "https://basemaps.cartocdn.com/"
                 "gl/positron-gl-style/style.json"
             ),
-
             tooltip=tooltip
-
         )
-
-        # Display the geographical map
 
         st.pydeck_chart(
-
             business_map,
-
             use_container_width=True,
-
-            height=550
-
+            height=500
         )
 
-        # Map legend
+        st.markdown(
+            "🔴 **Red:** Needs a website (no website listed)"
+        )
 
-        legend1, legend2 = st.columns(2)
-
-        with legend1:
-
-            st.markdown(
-                "🔴 **Red:** Needs a website "
-                "(no website listed)"
-            )
-
-        with legend2:
-
-            st.markdown(
-                "🟢 **Green:** Has a website"
-            )
-
-        st.caption(
-            "Markers represent actual business coordinates "
-            "returned by Google Places API."
+        st.markdown(
+            "🟢 **Green:** Website available"
         )
 
         st.caption(
-            f"Businesses shown on map: {len(map_data)}"
+            "Map markers represent geographical coordinates "
+            "returned by Google Places."
         )
 
     else:
 
         st.warning(
-            "No valid business coordinates were returned "
-            "by Google Places. The map cannot display "
-            "business locations without coordinates."
+            "No valid geographical coordinates available."
         )
 
 
-    # =================================================
-    # 15. TOP 20 POTENTIAL LEADS
-    # =================================================
+    # ========================================
+    # 17. TOP 20 LEADS
+    # ========================================
 
     st.divider()
 
     st.header("Top 20 Potential Leads")
-
-    st.write(
-        "Businesses for which Google Places "
-        "did not return a website."
-    )
 
     leads = df[
         df["Website Available"] == "No"
@@ -866,7 +736,6 @@ else:
     if not leads.empty:
 
         st.dataframe(
-
             leads[
                 [
                     "Business Name",
@@ -876,31 +745,24 @@ else:
                     "Website Available"
                 ]
             ],
-
             use_container_width=True,
-
             hide_index=True
-
         )
 
     else:
 
-        st.info(
-            "No potential leads were found "
-            "in the collected data."
-        )
+        st.info("No potential leads found.")
 
 
-    # =================================================
-    # 16. COMPLETE BUSINESS DIRECTORY
-    # =================================================
+    # ========================================
+    # 18. COMPLETE BUSINESS DIRECTORY
+    # ========================================
 
     st.divider()
 
     st.header("Complete Business Directory")
 
     st.dataframe(
-
         df[
             [
                 "Business Name",
@@ -911,42 +773,34 @@ else:
                 "Website Available"
             ]
         ],
-
         use_container_width=True,
-
         hide_index=True
-
     )
 
 
-    # =================================================
-    # 17. DOWNLOAD BUSINESS DATA
-    # =================================================
+    # ========================================
+    # 19. DOWNLOAD CSV
+    # ========================================
 
     st.divider()
 
     st.header("Download Business Data")
 
-    csv_file = df.to_csv(
+    csv_data = df.to_csv(
         index=False
     ).encode("utf-8")
 
     st.download_button(
-
-        label="Download Business Data CSV",
-
-        data=csv_file,
-
+        "Download Business Data CSV",
+        data=csv_data,
         file_name="jind_business_data.csv",
-
         mime="text/csv"
-
     )
 
 
-# =====================================================
-# 18. FOOTER
-# =====================================================
+# ============================================
+# 20. FOOTER
+# ============================================
 
 st.divider()
 
@@ -956,7 +810,6 @@ st.caption(
 )
 
 st.caption(
-    "Website availability is based on information "
-    "returned by Google Places and is not independently "
-    "verified."
+    "Website availability is based on Google Places "
+    "information and has not been independently verified."
 )
