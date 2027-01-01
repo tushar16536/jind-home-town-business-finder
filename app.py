@@ -1,4 +1,4 @@
-
+import pydeck as pdk
 import streamlit as st
 import pandas as pd
 import requests
@@ -743,43 +743,167 @@ else:
     # 16. BUSINESS MAP
     # ========================================
 
-    st.markdown(
-        '<div class="section-title">Business Location Map</div>',
-        unsafe_allow_html=True
+    
+# ============================================
+# 16. REAL BUSINESS LOCATION MAP
+# ============================================
+
+st.markdown(
+    '<div class="section-title">'
+    'Business Location Map'
+    '</div>',
+    unsafe_allow_html=True
+)
+
+# Keep businesses having valid coordinates
+
+map_data = df.dropna(
+    subset=["Latitude", "Longitude"]
+).copy()
+
+if not map_data.empty:
+
+    # Assign marker colours according to website status
+
+    map_data["Marker Color"] = map_data[
+        "Website Available"
+    ].apply(
+        lambda status:
+        [220, 69, 69, 220]
+        if status == "No"
+        else [38, 155, 120, 220]
     )
 
-    map_data = df.dropna(
-        subset=["Latitude", "Longitude"]
-    ).copy()
+    # Prepare information for the map
 
-    if not map_data.empty:
+    map_data = map_data.rename(
+        columns={
+            "Latitude": "latitude",
+            "Longitude": "longitude"
+        }
+    )
 
-        map_data = map_data.rename(
+    # Calculate the centre of the business locations
 
-            columns={
+    center_lat = map_data["latitude"].mean()
 
-                "Latitude": "latitude",
+    center_lon = map_data["longitude"].mean()
 
-                "Longitude": "longitude"
+    # Create the map view
 
-            }
+    view = pdk.ViewState(
+        latitude=center_lat,
+        longitude=center_lon,
+        zoom=12,
+        pitch=0
+    )
 
-        )
+    # Create business location markers
 
-        st.map(
-            map_data[["latitude", "longitude"]],
-            zoom=12
-        )
+    business_layer = pdk.Layer(
 
-        st.caption(
-            "Map displays businesses with available coordinates."
-        )
+        "ScatterplotLayer",
 
-    else:
+        data=map_data,
 
-        st.warning(
-            "No business coordinates were returned."
-        )
+        get_position=[
+            "longitude",
+            "latitude"
+        ],
+
+        get_fill_color="Marker Color",
+
+        get_radius=100,
+
+        radius_min_pixels=6,
+
+        radius_max_pixels=14,
+
+        pickable=True,
+
+        auto_highlight=True
+
+    )
+
+    # Add information when a marker is selected
+
+    tooltip = {
+        "html": """
+        <b>{Business Name}</b><br/>
+        Category: {Category}<br/>
+        Website: {Website Available}<br/>
+        Phone: {Phone Number}<br/>
+        Address: {Address}
+        """,
+
+        "style": {
+            "backgroundColor": "#FFFFFF",
+            "color": "#172554",
+            "fontSize": "13px"
+        }
+    }
+
+    # Create the final geographical map
+
+    deck = pdk.Deck(
+
+        layers=[business_layer],
+
+        initial_view_state=view,
+
+        map_style=(
+            "https://basemaps.cartocdn.com/"
+            "gl/positron-gl-style/style.json"
+        ),
+
+        tooltip=tooltip
+
+    )
+
+    st.pydeck_chart(
+        deck,
+        use_container_width=True,
+        height=550
+    )
+
+    # Map legend
+
+    st.markdown("""
+    <div style="
+        background: white;
+        padding: 18px;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+        display: flex;
+        gap: 30px;
+        flex-wrap: wrap;
+        color: #172554;
+    ">
+
+        <div style="color: #172554;">
+            <span style="color: #DC4545;">●</span>
+            <b>Needs a website</b>
+        </div>
+
+        <div style="color: #172554;">
+            <span style="color: #269B78;">●</span>
+            <b>Has a website</b>
+        </div>
+
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.caption(
+        "Map displays actual business coordinates "
+        "returned by Google Places API."
+    )
+
+else:
+
+    st.warning(
+        "No valid business coordinates are available. "
+        "Fetch business data again."
+    )
 
 
     # ========================================
