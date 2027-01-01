@@ -4,194 +4,444 @@ import pandas as pd
 import requests
 import time
 
-# Page settings
+
+# ==========================================
+# 1. PAGE CONFIGURATION
+# ==========================================
+
 st.set_page_config(
     page_title="Jind Business Finder",
     page_icon="📊",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# Dashboard design
+
+# ==========================================
+# 2. PROFESSIONAL LIGHT THEME
+# ==========================================
+
 st.markdown("""
 <style>
+
+/* Main application background */
+
 .stApp {
-    background-color: #F5F8F6;
+    background-color: #F4F7FB !important;
+    background-image: none !important;
 }
+
+/* Main content area */
+
+[data-testid="stAppViewContainer"] {
+    background: #F4F7FB !important;
+}
+
+/* Remove Streamlit header background */
+
+[data-testid="stHeader"] {
+    background: #F4F7FB !important;
+}
+
+/* Sidebar */
+
+[data-testid="stSidebar"] {
+    background-color: #FFFFFF !important;
+    border-right: 1px solid #E5E7EB;
+}
+
+/* Main content spacing */
 
 .block-container {
     padding-top: 2rem;
-    max-width: 1400px;
+    padding-bottom: 3rem;
+    max-width: 1450px;
 }
 
-h1, h2, h3 {
-    color: #245C43;
+/* Main heading */
+
+.main-title {
+    font-size: 32px;
+    font-weight: 700;
+    color: #172554;
+    margin-bottom: 5px;
 }
 
-.metric-box {
-    background-color: white;
-    padding: 20px;
+/* Subtitle */
+
+.subtitle {
+    color: #64748B;
+    font-size: 15px;
+    margin-bottom: 25px;
+}
+
+/* Dashboard cards */
+
+.metric-card {
+    background: #FFFFFF;
+    padding: 22px;
     border-radius: 12px;
-    border: 1px solid #DCE9E0;
+    border: 1px solid #E5EAF1;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    min-height: 115px;
 }
 
-div.stButton > button {
-    background-color: #27845F;
+/* Card labels */
+
+.metric-label {
+    font-size: 14px;
+    color: #64748B;
+    margin-bottom: 10px;
+}
+
+/* Card values */
+
+.metric-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: #172554;
+}
+
+/* Section headings */
+
+.section-heading {
+    color: #172554;
+    font-size: 21px;
+    font-weight: 650;
+    margin-top: 25px;
+    margin-bottom: 12px;
+}
+
+/* Information box */
+
+.info-box {
+    background: #FFFFFF;
+    padding: 18px;
+    border: 1px solid #E5EAF1;
+    border-radius: 10px;
+    color: #475569;
+}
+
+/* Buttons */
+
+.stButton > button {
+    background-color: #2563EB;
     color: white;
-    border-radius: 8px;
     border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-weight: 600;
+}
+
+.stButton > button:hover {
+    background-color: #1D4ED8;
+    color: white;
+}
+
+/* Dataframe */
+
+[data-testid="stDataFrame"] {
+    background-color: white;
+    border-radius: 10px;
+}
+
+/* Remove unnecessary decorative background */
+
+[data-testid="stDecoration"] {
+    display: none;
 }
 
 </style>
 """, unsafe_allow_html=True)
 
 
-# Main heading
-st.title("Jind Home Town Business Finder")
+# ==========================================
+# 3. GOOGLE PLACES API SETTINGS
+# ==========================================
 
-st.write(
-    "A business analytics project to find local "
-    "businesses in Jind, Haryana."
+API_URL = "https://places.googleapis.com/v1/places:searchText"
+
+API_KEY = st.secrets["GOOGLE_MAPS_API_KEY"]
+
+HEADERS = {
+    "Content-Type": "application/json",
+    "X-Goog-Api-Key": API_KEY,
+    "X-Goog-FieldMask": (
+        "places.id,"
+        "places.displayName,"
+        "places.formattedAddress,"
+        "places.location,"
+        "places.nationalPhoneNumber,"
+        "places.websiteUri,"
+        "nextPageToken"
+    )
+}
+
+
+# ==========================================
+# 4. BUSINESS CATEGORIES
+# ==========================================
+
+BUSINESS_CATEGORIES = [
+    "Restaurants",
+    "Hotels",
+    "Hospitals",
+    "Clinics",
+    "Salons",
+    "Gyms",
+    "Clothing Stores",
+    "Electronics Shops",
+    "Furniture Stores",
+    "Real Estate Agencies",
+    "Coaching Centres",
+    "Schools",
+    "Cafes",
+    "Bakeries",
+    "Automobile Dealers"
+]
+
+
+# ==========================================
+# 5. FETCH BUSINESS DATA
+# ==========================================
+
+def fetch_businesses(category, max_pages):
+
+    all_businesses = []
+
+    search_text = category + " in Jind, Haryana, India"
+
+    page_token = None
+
+    for page in range(max_pages):
+
+        payload = {
+            "textQuery": search_text,
+            "pageSize": 20
+        }
+
+        if page_token:
+            payload["pageToken"] = page_token
+
+        try:
+
+            response = requests.post(
+                API_URL,
+                headers=HEADERS,
+                json=payload,
+                timeout=30
+            )
+
+            if response.status_code != 200:
+
+                st.warning(
+                    f"Could not fetch {category}: "
+                    f"{response.status_code}"
+                )
+
+                break
+
+            data = response.json()
+
+            places = data.get("places", [])
+
+            for place in places:
+
+                name = place.get(
+                    "displayName", {}
+                ).get("text", "Not Available")
+
+                address = place.get(
+                    "formattedAddress",
+                    "Not Available"
+                )
+
+                phone = place.get(
+                    "nationalPhoneNumber",
+                    "Not Available"
+                )
+
+                website = place.get(
+                    "websiteUri",
+                    ""
+                )
+
+                location = place.get(
+                    "location", {}
+                )
+
+                latitude = location.get(
+                    "latitude"
+                )
+
+                longitude = location.get(
+                    "longitude"
+                )
+
+                if website:
+                    website_status = "Yes"
+                else:
+                    website_status = "No"
+
+                business = {
+
+                    "Business Name": name,
+
+                    "Category": category,
+
+                    "Address": address,
+
+                    "Phone Number": phone,
+
+                    "Website": website if website else "Not Listed",
+
+                    "Website Available": website_status,
+
+                    "Latitude": latitude,
+
+                    "Longitude": longitude,
+
+                    "Google Place ID": place.get("id", "")
+
+                }
+
+                all_businesses.append(business)
+
+            page_token = data.get("nextPageToken")
+
+            if not page_token:
+                break
+
+            time.sleep(2)
+
+        except requests.exceptions.RequestException as error:
+
+            st.warning(f"Connection error: {error}")
+
+            break
+
+    return all_businesses
+
+
+# ==========================================
+# 6. CLEAN DATA USING PANDAS
+# ==========================================
+
+def clean_data(businesses):
+
+    df = pd.DataFrame(businesses)
+
+    if df.empty:
+        return df
+
+    # Remove duplicate Google Place IDs
+
+    df = df.drop_duplicates(
+        subset=["Google Place ID"]
+    )
+
+    # Remove records without business names
+
+    df = df[
+        df["Business Name"].notna()
+    ]
+
+    df = df[
+        df["Business Name"] != "Not Available"
+    ]
+
+    # Remove unnecessary spaces
+
+    df["Business Name"] = (
+        df["Business Name"].str.strip()
+    )
+
+    # Remove records without valid coordinates
+    # from the map, but keep them in the table.
+
+    return df.reset_index(drop=True)
+
+
+# ==========================================
+# 7. DASHBOARD HEADER
+# ==========================================
+
+st.markdown(
+    '<div class="main-title">Jind Business Finder</div>',
+    unsafe_allow_html=True
 )
 
-st.caption("Data Analytics | Winter Internship 2026-27")
+st.markdown(
+    '<div class="subtitle">'
+    'HOME TOWN BUSINESS ANALYTICS '
+    '| JIND, HARYANA, INDIA'
+    '</div>',
+    unsafe_allow_html=True
+)
 
 st.divider()
 
 
-# Google API key
-try:
-    api_key = st.secrets["GOOGLE_MAPS_API_KEY"]
-except Exception:
-    api_key = ""
+# ==========================================
+# 8. SIDEBAR SETTINGS
+# ==========================================
 
+st.sidebar.title("Dashboard Settings")
 
-# Google Places API URL
-url = "https://places.googleapis.com/v1/places:searchText"
+st.sidebar.write(
+    "Search and analyse businesses in Jind."
+)
 
+st.sidebar.divider()
 
-# Business categories
-categories = [
-    "shops in Jind Haryana",
-    "restaurants in Jind Haryana",
-    "hospitals in Jind Haryana",
-    "schools in Jind Haryana",
-    "hotels in Jind Haryana",
-    "salons in Jind Haryana",
-    "car dealers in Jind Haryana",
-    "professional services in Jind Haryana"
-]
+selected_categories = st.sidebar.multiselect(
 
+    "Select Business Categories",
 
-# Function to collect business data
-def get_businesses(category):
+    BUSINESS_CATEGORIES,
 
-    business_list = []
-    next_page = None
+    default=BUSINESS_CATEGORIES
 
-    for page in range(2):
+)
 
-        headers = {
-            "Content-Type": "application/json",
-            "X-Goog-Api-Key": api_key,
-            "X-Goog-FieldMask":
-                "places.id,"
-                "places.displayName,"
-                "places.formattedAddress,"
-                "places.location,"
-                "places.nationalPhoneNumber,"
-                "places.websiteUri,"
-                "places.primaryTypeDisplayName,"
-                "nextPageToken"
-        }
+max_pages = st.sidebar.slider(
 
-        data = {
-            "textQuery": category,
-            "pageSize": 20,
-            "regionCode": "IN"
-        }
+    "Pages per Category",
 
-        if next_page:
-            data["pageToken"] = next_page
+    min_value=1,
 
-        response = requests.post(
-            url,
-            headers=headers,
-            json=data,
-            timeout=30
-        )
+    max_value=3,
 
-        response.raise_for_status()
+    value=2
 
-        result = response.json()
+)
 
-        for place in result.get("places", []):
+st.sidebar.caption(
+    "Each page can return up to 20 results."
+)
 
-            location = place.get("location", {})
+st.sidebar.divider()
 
-            name = place.get(
-                "displayName", {}
-            ).get("text", "")
-
-            address = place.get(
-                "formattedAddress", ""
-            )
-
-            phone = place.get(
-                "nationalPhoneNumber", ""
-            )
-
-            website = place.get(
-                "websiteUri", ""
-            )
-
-            business_type = place.get(
-                "primaryTypeDisplayName", {}
-            ).get("text", category.split(" in ")[0])
-
-            latitude = location.get("latitude")
-
-            longitude = location.get("longitude")
-
-            business_list.append({
-                "Place ID": place.get("id", ""),
-                "Business Name": name,
-                "Category": business_type,
-                "Address": address,
-                "Phone": phone,
-                "Website": website,
-                "Latitude": latitude,
-                "Longitude": longitude
-            })
-
-        next_page = result.get("nextPageToken")
-
-        if not next_page:
-            break
-
-        time.sleep(2)
-
-    return business_list
-
-
-# Sidebar
-st.sidebar.title("Project Controls")
-
-st.sidebar.write("Location: Jind, Haryana")
-
-st.sidebar.write("Select the button below to collect live data.")
-
-fetch = st.sidebar.button(
+fetch_button = st.sidebar.button(
     "Fetch Business Data",
     use_container_width=True
 )
 
 
-# Collect business data
-if fetch:
+# ==========================================
+# 9. FETCH AND STORE DATA
+# ==========================================
 
-    if not api_key:
+if "business_data" not in st.session_state:
 
-        st.error("Google API key is missing.")
+    st.session_state.business_data = pd.DataFrame()
+
+
+if fetch_button:
+
+    if not selected_categories:
+
+        st.warning("Please select at least one category.")
 
     else:
 
@@ -199,285 +449,362 @@ if fetch:
 
         progress = st.progress(0)
 
-        try:
+        status = st.empty()
 
-            for i in range(len(categories)):
+        total_categories = len(selected_categories)
 
-                st.write(
-                    "Searching: " + categories[i]
-                )
+        for index, category in enumerate(selected_categories):
 
-                business_data = get_businesses(
-                    categories[i]
-                )
-
-                all_businesses.extend(business_data)
-
-                progress.progress(
-                    (i + 1) / len(categories)
-                )
-
-            # Convert data into DataFrame
-            df = pd.DataFrame(all_businesses)
-
-            # Remove duplicate businesses
-            df = df.drop_duplicates(
-                subset="Place ID"
+            status.write(
+                f"Fetching {category}..."
             )
 
-            df = df.drop_duplicates(
-                subset=["Business Name", "Address"]
+            result = fetch_businesses(
+                category,
+                max_pages
             )
 
-            # Remove empty business records
-            df = df.dropna(
-                subset=["Business Name", "Address"]
+            all_businesses.extend(result)
+
+            progress.progress(
+                (index + 1) / total_categories
             )
 
-            df = df[
-                (df["Business Name"].str.strip() != "") &
-                (df["Address"].str.strip() != "")
-            ].copy()
+        status.success("Business data fetching completed!")
 
-            # Check website availability
-            df["Website Status"] = "No"
+        df = clean_data(all_businesses)
 
-            df.loc[
-                df["Website"].notna() &
-                (df["Website"].str.strip() != ""),
-                "Website Status"
-            ] = "Yes"
+        st.session_state.business_data = df
 
-            # Save data
-            st.session_state["business_data"] = df
+        time.sleep(1)
 
-            st.success("Business data collected successfully!")
-
-        except Exception as e:
-
-            st.error("Error while collecting data: " + str(e))
+        progress.empty()
 
 
-# Show dashboard
-if "business_data" in st.session_state:
+# ==========================================
+# 10. LOAD DATA
+# ==========================================
 
-    df = st.session_state["business_data"]
+df = st.session_state.business_data
+
+
+# ==========================================
+# 11. DASHBOARD METRICS
+# ==========================================
+
+if df.empty:
+
+    st.info(
+        "Welcome! Select your business categories "
+        "from the sidebar and click Fetch Business Data "
+        "to start analysing businesses in Jind."
+    )
+
+    st.markdown(
+        '<div class="info-box">'
+        '<b>Project Objective</b><br><br>'
+        'Find businesses in Jind, Haryana, '
+        'analyse their website availability, '
+        'and identify potential website-development leads.'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
+else:
 
     total_businesses = len(df)
 
-    # Count businesses with websites
     website_yes = len(
-        df[df["Website Status"] == "Yes"]
+        df[df["Website Available"] == "Yes"]
     )
 
-    # Count businesses without websites
     website_no = len(
-        df[df["Website Status"] == "No"]
+        df[df["Website Available"] == "No"]
     )
 
-    # Find top 20 potential leads
-    leads = df[
-        df["Website Status"] == "No"
-    ].head(20)
+    categories_count = df["Category"].nunique()
 
-    st.divider()
+    # --------------------------------------
+    # METRIC CARDS
+    # --------------------------------------
 
-    st.header("Business Overview")
+    st.markdown(
+        '<div class="section-heading">Overview</div>',
+        unsafe_allow_html=True
+    )
 
-    # Dashboard cards
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
-        st.metric(
-            "Total Businesses",
-            total_businesses
-        )
+
+        st.markdown(f"""
+        <div class="metric-card">
+            <div class="metric-label">
+                Total Businesses
+            </div>
+            <div class="metric-value">
+                {total_businesses}
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
 
     with col2:
-        st.metric(
-            "Have Website",
-            website_yes
-        )
+
+        st.markdown(f"""
+        <div class="metric-card">
+            <div class="metric-label">
+                Websites Available
+            </div>
+            <div class="metric-value">
+                {website_yes}
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
 
     with col3:
-        st.metric(
-            "No Website Listed",
-            website_no
-        )
+
+        st.markdown(f"""
+        <div class="metric-card">
+            <div class="metric-label">
+                No Website Listed
+            </div>
+            <div class="metric-value">
+                {website_no}
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
 
     with col4:
-        st.metric(
-            "Potential Leads",
-            len(leads)
-        )
 
-    # Website analysis
-    st.header("Website Availability Analysis")
+        st.markdown(f"""
+        <div class="metric-card">
+            <div class="metric-label">
+                Categories Covered
+            </div>
+            <div class="metric-value">
+                {categories_count}
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+
+    # ======================================
+    # 12. BUSINESS INSIGHTS
+    # ======================================
+
+    st.markdown(
+        '<div class="section-heading">'
+        'Business Insights'
+        '</div>',
+        unsafe_allow_html=True
+    )
 
     col1, col2 = st.columns(2)
 
     with col1:
 
-        website_data = pd.DataFrame({
+        st.markdown("**Website Availability**")
+
+        website_chart = pd.DataFrame({
+
             "Website Status": [
-                "Have Website",
+                "Website Available",
                 "No Website Listed"
             ],
+
             "Businesses": [
                 website_yes,
                 website_no
             ]
+
         })
 
         st.bar_chart(
-            website_data.set_index("Website Status"),
-            color="#399B75"
+            website_chart.set_index("Website Status")
         )
 
     with col2:
 
-        if total_businesses > 0:
+        st.markdown("**Businesses by Category**")
 
-            yes_percentage = (
-                website_yes / total_businesses
-            ) * 100
+        category_chart = (
+            df["Category"]
+            .value_counts()
+            .reset_index()
+        )
 
-            no_percentage = (
-                website_no / total_businesses
-            ) * 100
+        category_chart.columns = [
+            "Category",
+            "Businesses"
+        ]
 
-            st.subheader("Website Statistics")
+        st.bar_chart(
+            category_chart.set_index("Category")
+        )
 
-            st.write(
-                f"Website available: {yes_percentage:.1f}%"
-            )
 
-            st.write(
-                f"No website listed: {no_percentage:.1f}%"
-            )
+    # ======================================
+    # 13. BUSINESS LOCATION MAP
+    # ======================================
 
-            st.progress(int(yes_percentage))
-
-    # Category analysis
-    st.header("Category-wise Business Analysis")
-
-    category_data = df["Category"].value_counts()
-
-    st.bar_chart(
-        category_data,
-        color="#69AD91"
+    st.markdown(
+        '<div class="section-heading">'
+        'Business Location Map'
+        '</div>',
+        unsafe_allow_html=True
     )
 
-    # Business map
-    st.header("Business Location Map")
-
-    map_data = df[
-        ["Latitude", "Longitude"]
-    ].copy()
-
-    map_data["Latitude"] = pd.to_numeric(
-        map_data["Latitude"],
-        errors="coerce"
+    map_data = df.dropna(
+        subset=["Latitude", "Longitude"]
     )
-
-    map_data["Longitude"] = pd.to_numeric(
-        map_data["Longitude"],
-        errors="coerce"
-    )
-
-    map_data = map_data.dropna()
 
     if not map_data.empty:
 
+        map_data = map_data.rename(
+            columns={
+                "Latitude": "latitude",
+                "Longitude": "longitude"
+            }
+        )
+
         st.map(
-            map_data,
-            latitude="Latitude",
-            longitude="Longitude",
-            size=20
+            map_data[["latitude", "longitude"]],
+            zoom=12
+        )
+
+        st.caption(
+            f"Showing {len(map_data)} businesses "
+            "with available coordinates."
         )
 
     else:
 
-        st.info("No location information available.")
+        st.warning(
+            "No location coordinates are available for mapping."
+        )
 
-    # Complete business directory
-    st.header("Complete Business Directory")
 
-    search = st.text_input(
-        "Search by business name"
+    # ======================================
+    # 14. TOP 20 POTENTIAL LEADS
+    # ======================================
+
+    st.markdown(
+        '<div class="section-heading">'
+        'Top 20 Potential Leads'
+        '</div>',
+        unsafe_allow_html=True
     )
 
-    if search:
+    leads = df[
+        df["Website Available"] == "No"
+    ].copy()
 
-        filtered_data = df[
-            df["Business Name"].str.contains(
-                search,
-                case=False,
-                na=False
-            )
-        ]
+    leads = leads.head(20)
+
+    if not leads.empty:
+
+        st.caption(
+            "Businesses for which Google Places "
+            "did not return a website."
+        )
+
+        st.dataframe(
+
+            leads[
+                [
+                    "Business Name",
+                    "Category",
+                    "Address",
+                    "Phone Number",
+                    "Website Available"
+                ]
+            ],
+
+            use_container_width=True,
+
+            hide_index=True
+
+        )
 
     else:
 
-        filtered_data = df
+        st.info(
+            "No businesses without a listed website were found."
+        )
 
-    st.dataframe(
-        filtered_data,
-        use_container_width=True,
-        hide_index=True
+
+    # ======================================
+    # 15. COMPLETE BUSINESS DIRECTORY
+    # ======================================
+
+    st.markdown(
+        '<div class="section-heading">'
+        'Complete Business Directory'
+        '</div>',
+        unsafe_allow_html=True
     )
 
-    # Top 20 leads
-    st.header("Top 20 Potential Business Leads")
-
-    st.write(
-        "Businesses without a website listed in Google Places."
-    )
-
     st.dataframe(
-        leads[
+
+        df[
             [
                 "Business Name",
                 "Category",
                 "Address",
-                "Phone",
-                "Website Status"
+                "Phone Number",
+                "Website",
+                "Website Available"
             ]
         ],
+
         use_container_width=True,
+
         hide_index=True
+
     )
 
-    # Download data
-    st.header("Download Business Data")
 
-    csv = df.to_csv(
+    # ======================================
+    # 16. DOWNLOAD DATA
+    # ======================================
+
+    st.markdown(
+        '<div class="section-heading">'
+        'Download Business Data'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
+    csv_data = df.to_csv(
         index=False
-    ).encode("utf-8-sig")
+    ).encode("utf-8")
 
     st.download_button(
-        "Download Complete Business Data",
-        csv,
-        "jind_business_data.csv",
-        "text/csv"
-    )
 
-    st.success(
-        "Your business analysis is complete!"
-    )
+        label="Download Business Data (CSV)",
 
-else:
+        data=csv_data,
 
-    st.info(
-        "Click 'Fetch Business Data' in the sidebar "
-        "to start collecting information."
+        file_name="jind_business_data.csv",
+
+        mime="text/csv"
+
     )
 
 
-# Footer
+# ==========================================
+# 17. FOOTER
+# ==========================================
+
 st.divider()
 
 st.caption(
-    "Jind Home Town Business Finder | "
-    "Built using Python, Pandas and Streamlit"
+    "Jind Business Finder | Built using Python, "
+    "Pandas, Google Places API and Streamlit."
+)
+
+st.caption(
+    "Website availability represents information "
+    "returned by Google Places, not independently "
+    "verified website ownership or availability."
 )
