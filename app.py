@@ -4,334 +4,388 @@ import pandas as pd
 import requests
 import time
 
-# ---------------------------------
-# 1. PAGE SETTINGS
-# ---------------------------------
-
+# Page settings
 st.set_page_config(
     page_title="Jind Business Finder",
     page_icon="📊",
     layout="wide"
 )
 
-st.title("Jind Home Town Business Finder")
-st.write("Find businesses in Jind that need a website.")
-
-# ---------------------------------
-# 2. GOOGLE API SETTINGS
-# ---------------------------------
-
-API_URL = "https://places.googleapis.com/v1/places:searchText"
-
-API_KEY = st.secrets["GOOGLE_MAPS_API_KEY"]
-
-HEADERS = {
-    "Content-Type": "application/json",
-    "X-Goog-Api-Key": API_KEY,
-    "X-Goog-FieldMask": (
-        "places.id,"
-        "places.displayName,"
-        "places.formattedAddress,"
-        "places.location,"
-        "places.nationalPhoneNumber,"
-        "places.websiteUri,"
-        "nextPageToken"
-    )
+# Dashboard design
+st.markdown("""
+<style>
+.stApp {
+    background-color: #F5F8F6;
 }
 
-# ---------------------------------
-# 3. BUSINESS CATEGORIES
-# ---------------------------------
+.block-container {
+    padding-top: 2rem;
+    max-width: 1400px;
+}
 
-SEARCH_CATEGORIES = [
+h1, h2, h3 {
+    color: #245C43;
+}
+
+.metric-box {
+    background-color: white;
+    padding: 20px;
+    border-radius: 12px;
+    border: 1px solid #DCE9E0;
+}
+
+div.stButton > button {
+    background-color: #27845F;
+    color: white;
+    border-radius: 8px;
+    border: none;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# Main heading
+st.title("Jind Home Town Business Finder")
+
+st.write(
+    "A business analytics project to find local "
+    "businesses in Jind, Haryana."
+)
+
+st.caption("Data Analytics | Winter Internship 2026-27")
+
+st.divider()
+
+
+# Google API key
+try:
+    api_key = st.secrets["GOOGLE_MAPS_API_KEY"]
+except Exception:
+    api_key = ""
+
+
+# Google Places API URL
+url = "https://places.googleapis.com/v1/places:searchText"
+
+
+# Business categories
+categories = [
     "shops in Jind Haryana",
-    "restaurants and cafes in Jind Haryana",
-    "hospitals and clinics in Jind Haryana",
-    "schools and colleges in Jind Haryana",
+    "restaurants in Jind Haryana",
+    "hospitals in Jind Haryana",
+    "schools in Jind Haryana",
     "hotels in Jind Haryana",
-    "salons and beauty parlours in Jind Haryana",
-    "car and bike dealers in Jind Haryana",
+    "salons in Jind Haryana",
+    "car dealers in Jind Haryana",
     "professional services in Jind Haryana"
 ]
 
-# ---------------------------------
-# 4. FETCH LIVE DATA
-# ---------------------------------
 
-def fetch_businesses(query):
+# Function to collect business data
+def get_businesses(category):
 
-    all_businesses = []
-    page_token = None
+    business_list = []
+    next_page = None
 
     for page in range(2):
 
-        payload = {
-            "textQuery": query,
-            "pageSize": 20,
-            "regionCode": "IN",
-            "languageCode": "en"
+        headers = {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": api_key,
+            "X-Goog-FieldMask":
+                "places.id,"
+                "places.displayName,"
+                "places.formattedAddress,"
+                "places.location,"
+                "places.nationalPhoneNumber,"
+                "places.websiteUri,"
+                "places.primaryTypeDisplayName,"
+                "nextPageToken"
         }
 
-        if page_token:
-            payload["pageToken"] = page_token
+        data = {
+            "textQuery": category,
+            "pageSize": 20,
+            "regionCode": "IN"
+        }
+
+        if next_page:
+            data["pageToken"] = next_page
 
         response = requests.post(
-            API_URL,
-            headers=HEADERS,
-            json=payload,
+            url,
+            headers=headers,
+            json=data,
             timeout=30
         )
 
         response.raise_for_status()
 
-        data = response.json()
+        result = response.json()
 
-        businesses = data.get("places", [])
+        for place in result.get("places", []):
 
-        for business in businesses:
+            location = place.get("location", {})
 
-            location = business.get("location", {})
+            name = place.get(
+                "displayName", {}
+            ).get("text", "")
 
-            all_businesses.append({
+            address = place.get(
+                "formattedAddress", ""
+            )
 
-                "Place ID": business.get("id"),
+            phone = place.get(
+                "nationalPhoneNumber", ""
+            )
 
-                "Name": business.get(
-                    "displayName", {}
-                ).get("text", ""),
+            website = place.get(
+                "websiteUri", ""
+            )
 
-                "Address": business.get(
-                    "formattedAddress", ""
-                ),
+            business_type = place.get(
+                "primaryTypeDisplayName", {}
+            ).get("text", category.split(" in ")[0])
 
-                "Latitude": location.get(
-                    "latitude"
-                ),
+            latitude = location.get("latitude")
 
-                "Longitude": location.get(
-                    "longitude"
-                ),
+            longitude = location.get("longitude")
 
-                "Phone": business.get(
-                    "nationalPhoneNumber", "Not Available"
-                ),
-
-                "Website": business.get(
-                    "websiteUri", ""
-                )
-
+            business_list.append({
+                "Place ID": place.get("id", ""),
+                "Business Name": name,
+                "Category": business_type,
+                "Address": address,
+                "Phone": phone,
+                "Website": website,
+                "Latitude": latitude,
+                "Longitude": longitude
             })
 
-        page_token = data.get("nextPageToken")
+        next_page = result.get("nextPageToken")
 
-        if not page_token:
+        if not next_page:
             break
 
         time.sleep(2)
 
-    return all_businesses
+    return business_list
 
 
-# ---------------------------------
-# 5. COLLECT ALL BUSINESS DATA
-# ---------------------------------
+# Sidebar
+st.sidebar.title("Project Controls")
 
-if st.button("Fetch Live Business Data"):
+st.sidebar.write("Location: Jind, Haryana")
 
-    all_data = []
+st.sidebar.write("Select the button below to collect live data.")
 
-    progress = st.progress(0)
+fetch = st.sidebar.button(
+    "Fetch Business Data",
+    use_container_width=True
+)
 
-    status = st.empty()
 
-    try:
+# Collect business data
+if fetch:
 
-        for i, category in enumerate(SEARCH_CATEGORIES):
+    if not api_key:
 
-            status.write(
-                "Searching: " + category
+        st.error("Google API key is missing.")
+
+    else:
+
+        all_businesses = []
+
+        progress = st.progress(0)
+
+        try:
+
+            for i in range(len(categories)):
+
+                st.write(
+                    "Searching: " + categories[i]
+                )
+
+                business_data = get_businesses(
+                    categories[i]
+                )
+
+                all_businesses.extend(business_data)
+
+                progress.progress(
+                    (i + 1) / len(categories)
+                )
+
+            # Convert data into DataFrame
+            df = pd.DataFrame(all_businesses)
+
+            # Remove duplicate businesses
+            df = df.drop_duplicates(
+                subset="Place ID"
             )
 
-            results = fetch_businesses(category)
-
-            all_data.extend(results)
-
-            progress.progress(
-                (i + 1) / len(SEARCH_CATEGORIES)
+            df = df.drop_duplicates(
+                subset=["Business Name", "Address"]
             )
 
-        # Convert into Pandas DataFrame
+            # Remove empty business records
+            df = df.dropna(
+                subset=["Business Name", "Address"]
+            )
 
-        df = pd.DataFrame(all_data)
+            df = df[
+                (df["Business Name"].str.strip() != "") &
+                (df["Address"].str.strip() != "")
+            ].copy()
 
-        # ---------------------------------
-        # 6. DATA CLEANING
-        # ---------------------------------
+            # Check website availability
+            df["Website Status"] = "No"
 
-        df = df.drop_duplicates(
-            subset=["Place ID"]
-        )
+            df.loc[
+                df["Website"].notna() &
+                (df["Website"].str.strip() != ""),
+                "Website Status"
+            ] = "Yes"
 
-        df = df.drop_duplicates(
-            subset=["Name", "Address"]
-        )
+            # Save data
+            st.session_state["business_data"] = df
 
-        df = df.dropna(
-            subset=["Name", "Address"]
-        )
+            st.success("Business data collected successfully!")
 
-        df = df[
-            (df["Name"].str.strip() != "") &
-            (df["Address"].str.strip() != "")
-        ]
+        except Exception as e:
 
-        df = df.fillna("")
-
-        # ---------------------------------
-        # 7. WEBSITE YES / NO
-        # ---------------------------------
-
-        df["Website Status"] = df["Website"].apply(
-            lambda x: "Yes" if str(x).strip() else "No"
-        )
-
-        # ---------------------------------
-        # 8. INSIGHTS
-        # ---------------------------------
-
-        total = len(df)
-
-        website_yes = len(
-            df[df["Website Status"] == "Yes"]
-        )
-
-        website_no = len(
-            df[df["Website Status"] == "No"]
-        )
-
-        # ---------------------------------
-        # 9. TOP 20 LEADS
-        # ---------------------------------
-
-        leads = df[
-            df["Website Status"] == "No"
-        ].head(20)
-
-        # ---------------------------------
-        # 10. SAVE RESULTS IN SESSION
-        # ---------------------------------
-
-        st.session_state["business_data"] = df
-        st.session_state["leads"] = leads
-
-        status.success("Data collection completed!")
-
-    except requests.exceptions.RequestException as error:
-
-        st.error(
-            "Google API request failed: " + str(error)
-        )
-
-    except Exception as error:
-
-        st.error(
-            "Something went wrong: " + str(error)
-        )
+            st.error("Error while collecting data: " + str(e))
 
 
-# ---------------------------------
-# 11. DISPLAY DASHBOARD
-# ---------------------------------
-
+# Show dashboard
 if "business_data" in st.session_state:
 
     df = st.session_state["business_data"]
 
-    leads = st.session_state["leads"]
+    total_businesses = len(df)
 
-    total = len(df)
-
+    # Count businesses with websites
     website_yes = len(
         df[df["Website Status"] == "Yes"]
     )
 
+    # Count businesses without websites
     website_no = len(
         df[df["Website Status"] == "No"]
     )
 
+    # Find top 20 potential leads
+    leads = df[
+        df["Website Status"] == "No"
+    ].head(20)
+
     st.divider()
 
-    st.subheader("Project Insights")
+    st.header("Business Overview")
 
-    col1, col2, col3 = st.columns(3)
+    # Dashboard cards
+    col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric(
-        "Total Organisations",
-        total
-    )
+    with col1:
+        st.metric(
+            "Total Businesses",
+            total_businesses
+        )
 
-    col2.metric(
-        "Have Website",
-        website_yes
-    )
-
-    col3.metric(
-        "Need Website",
-        website_no
-    )
-
-    # ---------------------------------
-    # 12. WEBSITE ANALYSIS
-    # ---------------------------------
-
-    st.subheader("Website Analysis")
-
-    chart_data = pd.DataFrame({
-
-        "Website Status": [
+    with col2:
+        st.metric(
             "Have Website",
-            "Need Website"
-        ],
+            website_yes
+        )
 
-        "Organisations": [
-            website_yes,
+    with col3:
+        st.metric(
+            "No Website Listed",
             website_no
-        ]
+        )
 
-    })
+    with col4:
+        st.metric(
+            "Potential Leads",
+            len(leads)
+        )
+
+    # Website analysis
+    st.header("Website Availability Analysis")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        website_data = pd.DataFrame({
+            "Website Status": [
+                "Have Website",
+                "No Website Listed"
+            ],
+            "Businesses": [
+                website_yes,
+                website_no
+            ]
+        })
+
+        st.bar_chart(
+            website_data.set_index("Website Status"),
+            color="#399B75"
+        )
+
+    with col2:
+
+        if total_businesses > 0:
+
+            yes_percentage = (
+                website_yes / total_businesses
+            ) * 100
+
+            no_percentage = (
+                website_no / total_businesses
+            ) * 100
+
+            st.subheader("Website Statistics")
+
+            st.write(
+                f"Website available: {yes_percentage:.1f}%"
+            )
+
+            st.write(
+                f"No website listed: {no_percentage:.1f}%"
+            )
+
+            st.progress(int(yes_percentage))
+
+    # Category analysis
+    st.header("Category-wise Business Analysis")
+
+    category_data = df["Category"].value_counts()
 
     st.bar_chart(
-        chart_data.set_index("Website Status")
+        category_data,
+        color="#69AD91"
     )
 
-    # ---------------------------------
-    # 13. BUSINESS LOCATION MAP
-    # ---------------------------------
-
-    st.subheader("Business Location Map")
+    # Business map
+    st.header("Business Location Map")
 
     map_data = df[
-        ["Latitude", "Longitude", "Website Status"]
+        ["Latitude", "Longitude"]
     ].copy()
 
     map_data["Latitude"] = pd.to_numeric(
-        map_data["Latitude"], errors="coerce"
+        map_data["Latitude"],
+        errors="coerce"
     )
 
     map_data["Longitude"] = pd.to_numeric(
-        map_data["Longitude"], errors="coerce"
+        map_data["Longitude"],
+        errors="coerce"
     )
 
-    map_data = map_data.dropna(
-        subset=["Latitude", "Longitude"]
-    )
-
-    map_data["Map Colour"] = map_data[
-        "Website Status"
-    ].map({
-        "Yes": "#55B89C",
-        "No": "#D9534F"
-    })
+    map_data = map_data.dropna()
 
     if not map_data.empty:
 
@@ -339,60 +393,91 @@ if "business_data" in st.session_state:
             map_data,
             latitude="Latitude",
             longitude="Longitude",
-            color="Map Colour",
-            size=15,
-            zoom=11
+            size=20
         )
 
-    # ---------------------------------
-    # 14. ALL ORGANISATIONS
-    # ---------------------------------
+    else:
 
-    st.subheader("All Organisations")
+        st.info("No location information available.")
 
-    st.dataframe(
-        df[
-            [
-                "Name",
-                "Address",
-                "Latitude",
-                "Longitude",
-                "Phone",
-                "Website",
-                "Website Status"
-            ]
-        ],
-        use_container_width=True
+    # Complete business directory
+    st.header("Complete Business Directory")
+
+    search = st.text_input(
+        "Search by business name"
     )
 
-    # ---------------------------------
-    # 15. TOP 20 POTENTIAL LEADS
-    # ---------------------------------
+    if search:
 
-    st.divider()
+        filtered_data = df[
+            df["Business Name"].str.contains(
+                search,
+                case=False,
+                na=False
+            )
+        ]
 
-    st.subheader("Top 20 Potential Leads")
+    else:
+
+        filtered_data = df
+
+    st.dataframe(
+        filtered_data,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    # Top 20 leads
+    st.header("Top 20 Potential Business Leads")
 
     st.write(
-        "These organisations do not have a website "
-        "listed in the Google Places results."
+        "Businesses without a website listed in Google Places."
     )
 
     st.dataframe(
         leads[
             [
-                "Name",
+                "Business Name",
+                "Category",
                 "Address",
-                "Latitude",
-                "Longitude",
                 "Phone",
                 "Website Status"
             ]
         ],
-        use_container_width=True
+        use_container_width=True,
+        hide_index=True
     )
 
-    st.write(
-        "Total potential leads: ",
-        len(leads)
+    # Download data
+    st.header("Download Business Data")
+
+    csv = df.to_csv(
+        index=False
+    ).encode("utf-8-sig")
+
+    st.download_button(
+        "Download Complete Business Data",
+        csv,
+        "jind_business_data.csv",
+        "text/csv"
     )
+
+    st.success(
+        "Your business analysis is complete!"
+    )
+
+else:
+
+    st.info(
+        "Click 'Fetch Business Data' in the sidebar "
+        "to start collecting information."
+    )
+
+
+# Footer
+st.divider()
+
+st.caption(
+    "Jind Home Town Business Finder | "
+    "Built using Python, Pandas and Streamlit"
+)
